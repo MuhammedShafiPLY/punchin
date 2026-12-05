@@ -1,84 +1,123 @@
 import React, { useState } from 'react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useAttendance } from '../context/AttendanceContext';
 
 export default function LoginView() {
-  const { login } = useAttendance();
-  const [email, setEmail] = useState('admin@zaynlo.com');
-  const [password, setPassword] = useState('••••••••••••');
-  const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const { login, health } = useAttendance();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      login();
-    }, 500);
+    setError('');
+    setLoading(true);
+    try {
+      await login(email, password);
+    } catch (err) {
+      setError(err.message || 'Sign in failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <main className="min-h-screen w-full flex items-center justify-center p-space-md bg-background">
-      <div className="w-full max-w-[440px] bg-surface-container-lowest rounded-2xl shadow-xl p-8 flex flex-col gap-6 border border-surface-container">
-        <div className="flex flex-col items-center text-center gap-2">
-          <div className="w-14 h-14 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined text-3xl">fact_check</span>
-          </div>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface mt-1">Zaynlo Attendance Admin</h1>
-          <p className="font-body-sm text-on-surface-variant">
-            Sign in to view WhatsApp Sign-In / Sign-Out sheets, staff roster, and individual reports.
+    <main className="min-h-screen w-full bg-[#0B0B0B] flex items-center justify-center p-4">
+      <div className="w-full max-w-[420px] bg-[#151515] border border-[#292929] rounded-xl p-6 sm:p-8 space-y-6">
+        {/* Brand Mark */}
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          <img
+            src="/zaynlo-logo.png"
+            alt="Zaynlo"
+            className="h-9 w-auto object-contain"
+          />
+          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#A1A1AA]">
+            Attendance Management System
+          </span>
+          <p className="text-xs text-[#A1A1AA]">
+            Sign in with your authorized Admin, Manager, or Staff account.
           </p>
         </div>
 
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <label className="font-label-md text-xs text-on-surface" htmlFor="admin-identity">
-              Admin Email
+        {/* Status Indicator */}
+        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#1C1C1C] border border-[#292929] text-xs">
+          <span className="text-[#A1A1AA] flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#DBE11F]" />
+            Role-Based Access
+          </span>
+          <span className={health.connected ? 'text-[#22C55E] font-medium' : 'text-[#EF4444] font-medium'}>
+            {health.connected ? 'Atlas Connected' : 'DB Offline'}
+          </span>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/30 text-xs text-[#EF4444]">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[#A1A1AA]" htmlFor="login-email">
+              Email Address
             </label>
-            <input
-              id="admin-identity"
-              className="w-full h-11 bg-surface-container-low px-3.5 rounded-lg text-sm text-on-surface border border-outline-variant/60 focus:outline-none focus:bg-white focus:border-primary"
-              required
-              type="text"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            <div className="relative">
+              <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-3" />
+              <input
+                id="login-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@company.com"
+                className="w-full h-10 pl-9 pr-3 rounded-lg bg-[#1C1C1C] border border-[#292929] text-sm text-white placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#DBE11F]"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <label className="font-label-md text-xs text-on-surface" htmlFor="admin-password">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[#A1A1AA]" htmlFor="login-password">
               Password
             </label>
-            <div className="relative flex items-center">
+            <div className="relative">
+              <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3 top-3" />
               <input
-                id="admin-password"
-                className="w-full h-11 bg-surface-container-low px-3.5 pr-10 rounded-lg text-sm text-on-surface border border-outline-variant/60 focus:outline-none focus:bg-white focus:border-primary"
+                id="login-password"
+                type={showPwd ? 'text' : 'password'}
                 required
-                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full h-10 pl-9 pr-10 rounded-lg bg-[#1C1C1C] border border-[#292929] text-sm text-white placeholder:text-[#A1A1AA]/50 focus:outline-none focus:border-[#DBE11F]"
               />
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2.5 text-outline hover:text-on-surface cursor-pointer"
+                onClick={() => setShowPwd((p) => !p)}
+                aria-label="Toggle password visibility"
+                className="absolute right-2.5 top-2.5 text-[#A1A1AA] hover:text-white cursor-pointer"
               >
-                <span className="material-symbols-outlined text-xl">
-                  {showPassword ? 'visibility_off' : 'visibility'}
-                </span>
+                {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
           <button
-            disabled={isLoading}
-            className="w-full h-11 mt-1 bg-primary hover:bg-primary-container text-on-primary font-label-md text-sm rounded-lg shadow-md flex items-center justify-center gap-2 cursor-pointer"
             type="submit"
+            disabled={loading}
+            className="w-full h-10 bg-[#DBE11F] hover:bg-[#c8ce1a] text-[#0B0B0B] font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <span className="material-symbols-outlined text-lg">login</span>
-            <span>{isLoading ? 'Signing In...' : 'Open Admin Panel'}</span>
+            <span>{loading ? 'Authenticating...' : 'Sign In'}</span>
+            <ArrowRight className="w-4 h-4" />
           </button>
         </form>
+
+        <p className="text-[11px] text-center text-[#A1A1AA]">
+          Public registration is disabled. Accounts are provisioned by your Administrator.
+        </p>
       </div>
     </main>
   );

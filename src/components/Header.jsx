@@ -1,135 +1,280 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Bell,
+  Database,
+  MessageSquare,
+  RefreshCw,
+  ChevronDown,
+  KeyRound,
+  LogOut,
+  Clock,
+} from 'lucide-react';
 import { useAttendance } from '../context/AttendanceContext';
+import { VIEW_META } from './Sidebar';
 
-export default function Header() {
+export default function Header({ collapsed, onToggleCollapse, onOpenMobile }) {
   const {
+    user,
+    health,
     currentView,
     setCurrentView,
+    pendingNotifications,
+    triggerManualSync,
+    setIsChangePasswordOpen,
     logout,
-    dbStatus,
-    isSyncing,
-    syncFromServer,
-    selectedDate,
-    selectedMonth,
   } = useAttendance();
-  const [timeStr, setTimeStr] = useState('');
-  const [dateStr, setDateStr] = useState('');
+
+  const [nowText, setNowText] = useState({ date: '', time: '' });
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const notifRef = useRef(null);
+  const profileRef = useRef(null);
 
   useEffect(() => {
-    const updateTime = () => {
+    const tick = () => {
       const now = new Date();
-      setTimeStr(now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      setDateStr(now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
+      setNowText({
+        date: now.toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+        time: now.toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true,
+        }),
+      });
     };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
   }, []);
 
-  const navItems = [
-    { id: 'sheet', label: 'Attendance Sheet' },
-    { id: 'staff', label: 'Add Staff' },
-    { id: 'individual', label: 'Individual Data' },
-  ];
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  const meta = VIEW_META[currentView] || { title: 'Zaynlo Attendance', breadcrumb: 'Portal' };
+  const totalAlerts = pendingNotifications.leaves + pendingNotifications.corrections;
+  const roleLabel =
+    user?.role === 'super_admin'
+      ? 'Super Admin'
+      : user?.role === 'manager'
+      ? 'Manager'
+      : 'Staff';
+
+  const initials = (user?.name || 'Z')
+    .split(/[\s.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      await triggerManualSync();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const lastSyncLabel = health.lastSyncAt
+    ? new Date(health.lastSyncAt).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Pending';
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-16 z-50 bg-surface-container-lowest/95 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] border-b border-surface-container no-print">
-      <div className="h-16 w-full px-4 sm:px-gutter flex items-center justify-between gap-2 sm:gap-space-md">
-        <div className="flex items-center gap-space-sm sm:gap-space-lg">
-          <button
-            onClick={() => setCurrentView('sheet')}
-            className="flex items-center gap-space-xs sm:gap-space-sm hover:opacity-90 transition-opacity text-left cursor-pointer"
-          >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
-              <span className="material-symbols-outlined text-xl sm:text-2xl">fact_check</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="font-headline-md text-base sm:text-headline-md tracking-tight text-on-surface">
-                Zaynlo <span className="text-primary font-bold">Attendance</span>
-              </span>
-            </div>
-          </button>
+    <header
+      className="sticky top-0 h-16 shrink-0 z-30 bg-[#101010]/95 backdrop-blur-md border-b border-[#292929] px-4 sm:px-6 flex items-center justify-between gap-4 transition-all duration-200 no-print"
+    >
+      {/* Left: Drawer / Collapse + Breadcrumb & Page Title */}
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          onClick={onOpenMobile}
+          className="md:hidden p-2 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#1C1C1C] cursor-pointer"
+          aria-label="Open menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
 
-          <nav className="hidden xl:flex items-center gap-space-xs p-1 bg-surface-container-low rounded-lg">
-            {navItems.map((item) => {
-              const isActive = currentView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setCurrentView(item.id)}
-                  className={`px-space-md py-1.5 rounded font-label-md text-label-md transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-primary-container text-on-primary font-semibold shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+        <img
+          src="/zaynlo-icon.png"
+          alt="Zaynlo"
+          className="md:hidden w-6 h-6 object-contain shrink-0"
+        />
+
+        <button
+          onClick={onToggleCollapse}
+          className="hidden md:flex p-2 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#1C1C1C] cursor-pointer"
+          aria-label="Toggle sidebar"
+        >
+          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+        </button>
+
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+            <span>Zaynlo</span>
+            <span>/</span>
+            <span className="text-[#DBE11F] font-medium truncate">{meta.breadcrumb}</span>
+          </div>
+          <h1 className="text-base sm:text-lg font-semibold text-white leading-tight truncate">
+            {meta.title}
+          </h1>
+        </div>
+      </div>
+
+      {/* Right: Live Clock, DB & WhatsApp Status, Sync Time, Notifications, Profile Dropdown */}
+      <div className="flex items-center gap-2 sm:gap-3">
+        {/* Live Date & Time */}
+        <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#151515] border border-[#292929] text-xs">
+          <Clock className="w-3.5 h-3.5 text-[#DBE11F]" />
+          <span className="text-white font-medium tabular-nums">{nowText.time}</span>
+          <span className="text-[#292929]">|</span>
+          <span className="text-[#A1A1AA]">{nowText.date}</span>
         </div>
 
-        <div className="flex items-center gap-space-md">
+        {/* MongoDB + WhatsApp Status */}
+        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#151515] border border-[#292929] text-xs">
+          <span className="flex items-center gap-1.5" title="MongoDB Atlas status">
+            <Database className={`w-3.5 h-3.5 ${health.connected ? 'text-[#22C55E]' : 'text-[#EF4444]'}`} />
+            <span className={health.connected ? 'text-[#22C55E]' : 'text-[#EF4444]'}>
+              {health.connected ? 'DB Live' : 'DB Offline'}
+            </span>
+          </span>
+          <span className="text-[#292929]">•</span>
+          <span className="flex items-center gap-1.5" title="WhatsApp automation status">
+            <MessageSquare className={`w-3.5 h-3.5 ${health.connected ? 'text-[#DBE11F]' : 'text-[#A1A1AA]'}`} />
+            <span className="text-[#A1A1AA]">
+              WA: {health.whatsappStatus} ({lastSyncLabel})
+            </span>
+          </span>
+          {user?.role === 'super_admin' && (
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              title="Manually synchronize WhatsApp attendance"
+              className="ml-1 p-1 rounded hover:bg-[#1C1C1C] text-[#DBE11F] cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+            </button>
+          )}
+        </div>
+
+        {/* Notifications */}
+        {user?.role !== 'staff' && (
+          <div className="relative" ref={notifRef}>
+            <button
+              onClick={() => setNotifOpen((p) => !p)}
+              aria-label="Notifications"
+              className="relative p-2 rounded-lg bg-[#151515] border border-[#292929] text-[#A1A1AA] hover:text-white hover:bg-[#1C1C1C] cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              {totalAlerts > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#DBE11F] text-[#0B0B0B] text-[10px] font-bold flex items-center justify-center tabular-nums">
+                  {totalAlerts}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-72 bg-[#151515] border border-[#292929] rounded-xl shadow-2xl p-3 space-y-2 z-50">
+                <div className="text-xs font-semibold text-white pb-2 border-b border-[#292929]">
+                  Pending Approvals
+                </div>
+                <button
+                  onClick={() => {
+                    setCurrentView('leaves');
+                    setNotifOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-[#1C1C1C] text-xs cursor-pointer"
+                >
+                  <span className="text-[#A1A1AA]">Leave Requests</span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#1C1C1C] text-[#DBE11F] font-semibold tabular-nums">
+                    {pendingNotifications.leaves}
+                  </span>
+                </button>
+                {user?.role === 'super_admin' && (
+                  <button
+                    onClick={() => {
+                      setCurrentView('corrections');
+                      setNotifOpen(false);
+                    }}
+                    className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-[#1C1C1C] text-xs cursor-pointer"
+                  >
+                    <span className="text-[#A1A1AA]">Correction Requests</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#1C1C1C] text-[#DBE11F] font-semibold tabular-nums">
+                      {pendingNotifications.corrections}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* User Profile Dropdown */}
+        <div className="relative" ref={profileRef}>
           <button
-            onClick={() => syncFromServer(selectedDate, selectedMonth, false)}
-            disabled={isSyncing}
-            title={
-              dbStatus.connected
-                ? `Connected to MongoDB Atlas (${dbStatus.database}) • Click to refresh`
-                : dbStatus.error || 'Not Connected • Click to retry MongoDB connection'
-            }
-            className={`hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-              dbStatus.connected
-                ? 'bg-secondary-container/70 text-on-secondary-container border-secondary/30 hover:bg-secondary-container'
-                : 'bg-error-container/70 text-on-error-container border-error/30 hover:bg-error-container'
-            }`}
+            onClick={() => setProfileOpen((p) => !p)}
+            className="flex items-center gap-2.5 pl-2 pr-2.5 py-1.5 rounded-lg bg-[#151515] border border-[#292929] hover:bg-[#1C1C1C] transition-colors cursor-pointer"
           >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                dbStatus.connected ? 'bg-secondary animate-pulse' : 'bg-error'
-              }`}
-            ></span>
-            <span>
-              {dbStatus.connected
-                ? 'MongoDB Atlas Live'
-                : dbStatus.apiReachable
-                ? 'DB Not Connected'
-                : 'Server Offline'}
-            </span>
-            <span className={`material-symbols-outlined text-sm ${isSyncing ? 'animate-spin' : ''}`}>
-              sync
-            </span>
+            <div className="w-7 h-7 rounded-full bg-[#DBE11F] text-[#0B0B0B] flex items-center justify-center text-xs font-bold">
+              {initials}
+            </div>
+            <div className="hidden sm:flex flex-col text-left">
+              <span className="text-xs font-semibold text-white leading-none">{user?.name}</span>
+              <span className="text-[10px] text-[#A1A1AA] mt-0.5 leading-none">{roleLabel}</span>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-[#A1A1AA]" />
           </button>
 
-          <div className="hidden lg:flex items-center gap-space-xs px-space-md py-1 bg-surface-container-low rounded-lg text-on-surface-variant">
-            <span className="material-symbols-outlined text-sm text-primary">schedule</span>
-            <span className="font-numeric-data text-numeric-data font-semibold text-on-surface">{timeStr}</span>
-            <span className="text-outline-variant">•</span>
-            <span className="font-body-sm text-body-sm">{dateStr}</span>
-          </div>
-
-          <div className="flex items-center gap-space-sm pl-space-sm">
-            <div className="flex items-center gap-space-xs">
-              <div className="w-8 h-8 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs shadow-sm">
-                ZA
+          {profileOpen && (
+            <div className="absolute right-0 mt-2 w-56 bg-[#151515] border border-[#292929] rounded-xl shadow-2xl p-1.5 z-50">
+              <div className="px-3 py-2 border-b border-[#292929]">
+                <div className="text-xs font-semibold text-white truncate">{user?.name}</div>
+                <div className="text-[11px] text-[#A1A1AA] truncate">{user?.email}</div>
               </div>
-              <div className="hidden sm:flex flex-col text-left">
-                <span className="font-label-md text-label-md leading-none text-on-surface">Zaynlo Admin</span>
-                <span className="font-label-sm text-label-sm leading-tight text-on-surface-variant">
-                  Admin Panel
-                </span>
-              </div>
+              <button
+                onClick={() => {
+                  setProfileOpen(false);
+                  setIsChangePasswordOpen(true);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-[#A1A1AA] hover:text-white hover:bg-[#1C1C1C] cursor-pointer mt-1"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>Change Password</span>
+              </button>
+              <button
+                onClick={() => {
+                  setProfileOpen(false);
+                  logout();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-[#EF4444] hover:bg-[#EF4444]/10 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Secure Logout</span>
+              </button>
             </div>
-            <button
-              onClick={logout}
-              title="Sign Out"
-              className="inline-flex items-center gap-1 ml-space-xs px-2.5 py-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface font-label-md text-label-md transition-colors cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-base">logout</span>
-              <span className="hidden lg:inline">Logout</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </header>

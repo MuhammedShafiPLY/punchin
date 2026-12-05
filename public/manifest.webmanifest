@@ -1,0 +1,18 @@
+{
+  "name": "Zaynlo Attendance Management System",
+  "short_name": "Zaynlo",
+  "description": "WhatsApp-integrated Employee Attendance Management System & Staff Portal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0B0B",
+  "theme_color": "#0B0B0B",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/zaynlo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
