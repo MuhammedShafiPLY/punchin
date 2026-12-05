@@ -44,7 +44,7 @@ const DEFAULT_EMPLOYEES = [
     empId: 'ZYN-102',
     name: 'Muhammed Minhaj.K',
     phoneNumber: '919562877632',
-    privacyLid: null,
+    privacyLid: '153163449499737',
     role: 'UI/UX & Frontend Engineer',
     department: 'Product & Design',
     email: 'minhaj@zaynlo.com',
@@ -57,7 +57,7 @@ const DEFAULT_EMPLOYEES = [
     empId: 'ZYN-103',
     name: 'Thasneem TK',
     phoneNumber: '918590060429',
-    privacyLid: null,
+    privacyLid: '112021488029743',
     role: 'Software Engineer',
     department: 'Engineering',
     email: 'thasneem@zaynlo.com',
@@ -70,7 +70,7 @@ const DEFAULT_EMPLOYEES = [
     empId: 'ZYN-100',
     name: 'Zaynlo Admin',
     phoneNumber: '919526299568',
-    privacyLid: null,
+    privacyLid: '28347438477345',
     role: 'Operations & Team Lead',
     department: 'Executive',
     email: 'admin@zaynlo.com',
@@ -81,8 +81,47 @@ const DEFAULT_EMPLOYEES = [
   },
 ];
 
+// Bidirectional LID <-> canonical phone mapping so historical & current WhatsApp records unify cleanly
+const LID_TO_PHONE = {
+  '102340614971456': '917902817585',
+  '153163449499737': '919562877632',
+  '112021488029743': '918590060429',
+  '28347438477345': '919526299568',
+};
+
+const PHONE_TO_NAME = {
+  '917902817585': 'Muhammed Shafi PP',
+  '919562877632': 'Muhammed Minhaj.K',
+  '918590060429': 'Thasneem TK',
+  '919526299568': 'Zaynlo Admin',
+};
+
+function getPhoneAliases(phoneNumber) {
+  const canonical = LID_TO_PHONE[phoneNumber] || phoneNumber;
+  const aliases = new Set([phoneNumber, canonical]);
+  for (const [lid, phone] of Object.entries(LID_TO_PHONE)) {
+    if (phone === canonical) aliases.add(lid);
+  }
+  return Array.from(aliases);
+}
+
 function getTodayDateString(date = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIMEZONE }).format(date);
+}
+
+// Normalize both "YYYY-MM-DD" and legacy "Wed Nov 18 2026 ..." date formats
+function normalizeDateString(rawDate, fallbackCreatedAt) {
+  if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDate.trim())) {
+    return rawDate.trim();
+  }
+  const candidate = rawDate || fallbackCreatedAt;
+  if (candidate) {
+    const parsed = new Date(candidate);
+    if (!Number.isNaN(parsed.getTime())) {
+      return getTodayDateString(parsed);
+    }
+  }
+  return null;
 }
 
 function formatMinutesToHoursAndMinutes(totalMinutes) {
@@ -107,6 +146,10 @@ function enrichAttendanceRecord(doc) {
   const now = new Date();
   const todayStr = getTodayDateString(now);
 
+  const normalizedDate = normalizeDateString(rec.date, rec.createdAt) || todayStr;
+  const canonicalPhone = LID_TO_PHONE[rec.phoneNumber] || rec.phoneNumber;
+  const canonicalName = PHONE_TO_NAME[canonicalPhone] || rec.name;
+
   let completedMinutes = 0;
   let liveOpenMinutes = 0;
   let hasOpenSession = false;
@@ -114,7 +157,7 @@ function enrichAttendanceRecord(doc) {
   const enrichedSessions = sessions.map((s) => {
     let mins = s.durationMinutes || 0;
     let isOpen = false;
-    if (!s.signOutTime && s.signInTime && rec.date === todayStr) {
+    if (!s.signOutTime && s.signInTime && normalizedDate === todayStr) {
       isOpen = true;
       hasOpenSession = true;
       const diffMs = now.getTime() - new Date(s.signInTime).getTime();
@@ -136,6 +179,13 @@ function enrichAttendanceRecord(doc) {
 
   return {
     ...rec,
+    rawPhoneNumber: rec.phoneNumber,
+    phoneNumber: canonicalPhone,
+    name: canonicalName,
+    date: normalizedDate,
+    firstSignInTimeStr: rec.firstSignInTimeStr || rec.punchInTime || null,
+    lastSignOutTimeStr: rec.lastSignOutTimeStr || rec.punchOutTime || null,
+    note: rec.note || rec.reason || null,
     sessions: enrichedSessions,
     sessionCount: enrichedSessions.length,
     hasOpenSession,
@@ -216,7 +266,6 @@ app.use(
 );
 app.use(express.json());
 
-// Ensure MongoDB connection is initialized on serverless invocations
 app.use('/api', async (req, res, next) => {
   if (req.path === '/connect') return next();
   await ensureDatabase();
@@ -291,7 +340,8 @@ app.get('/api/employees', async (req, res) => {
     const dbEmployees = await Employee.find().sort({ empId: 1 }).lean();
     const byPhone = new Map();
     for (const emp of dbEmployees) {
-      byPhone.set(emp.phoneNumber, emp);
+      const canonical = LID_TO_PHONE[emp.phoneNumber] || emp.phoneNumber;
+      byPhone.set(canonical, { ...emp, phoneNumber: canonical });
     }
 
     const distinctSenders = await Attendance.aggregate([
@@ -307,21 +357,23 @@ app.get('/api/employees', async (req, res) => {
 
     let autoIdx = dbEmployees.length + 1;
     for (const sender of distinctSenders) {
-      if (sender._id && !byPhone.has(sender._id)) {
-        const tail = String(sender._id).slice(-4).padStart(4, '0');
+      if (!sender._id) continue;
+      const canonical = LID_TO_PHONE[sender._id] || sender._id;
+      if (!byPhone.has(canonical)) {
+        const tail = String(canonical).slice(-4).padStart(4, '0');
         const autoEmp = {
           empId: `ZYN-${100 + autoIdx}`,
-          name: sender.name || `Member ${tail}`,
-          phoneNumber: sender._id,
+          name: PHONE_TO_NAME[canonical] || sender.name || `Member ${tail}`,
+          phoneNumber: canonical,
           role: 'Team Member',
           department: 'Operations',
           email: '',
           status: 'Active',
-          joinedDate: sender.lastSeenDate || getTodayDateString(),
+          joinedDate: normalizeDateString(sender.lastSeenDate) || getTodayDateString(),
           shiftStart: '09:30 AM',
           shiftEnd: '05:30 PM',
         };
-        byPhone.set(sender._id, autoEmp);
+        byPhone.set(canonical, autoEmp);
         autoIdx++;
       }
     }
@@ -401,8 +453,13 @@ app.get('/api/attendance/dates', async (req, res) => {
     return res.json({ connected: false, dates: [] });
   }
   try {
-    const dates = await Attendance.distinct('date');
-    dates.sort((a, b) => b.localeCompare(a));
+    const docs = await Attendance.find({}, { date: 1, createdAt: 1 }).lean();
+    const dateSet = new Set();
+    for (const d of docs) {
+      const norm = normalizeDateString(d.date, d.createdAt);
+      if (norm) dateSet.add(norm);
+    }
+    const dates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
     res.json({ connected: true, today: getTodayDateString(), dates });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -417,16 +474,32 @@ app.get('/api/attendance', async (req, res) => {
   try {
     const { date, month, phoneNumber, status, limit = 2000 } = req.query;
     const query = {};
-    if (date && date !== 'all') query.date = date;
-    if (month && month !== 'all') query.date = { $regex: `^${month}` };
-    if (phoneNumber) query.phoneNumber = phoneNumber;
-    if (status && status !== 'all') query.status = status;
+    if (phoneNumber) {
+      query.phoneNumber = { $in: getPhoneAliases(phoneNumber) };
+    }
+    if (status && status !== 'all') {
+      query.status = status;
+    }
 
     const docs = await Attendance.find(query)
-      .sort({ date: -1, updatedAt: -1 })
+      .sort({ updatedAt: -1, createdAt: -1 })
       .limit(Number(limit));
 
-    const records = docs.map(enrichAttendanceRecord);
+    let records = docs.map(enrichAttendanceRecord);
+
+    if (date && date !== 'all') {
+      records = records.filter((r) => r.date === date);
+    }
+    if (month && month !== 'all') {
+      records = records.filter((r) => (r.date || '').startsWith(month));
+    }
+
+    records.sort((a, b) => {
+      const dateCmp = (b.date || '').localeCompare(a.date || '');
+      if (dateCmp !== 0) return dateCmp;
+      return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+    });
+
     res.json({
       connected: true,
       today: getTodayDateString(),
@@ -445,8 +518,10 @@ app.get('/api/attendance/today', async (req, res) => {
   }
 
   try {
-    const docs = await Attendance.find({ date: targetDate }).sort({ firstSignInTime: 1, updatedAt: -1 });
-    const records = docs.map(enrichAttendanceRecord);
+    const docs = await Attendance.find({}).sort({ updatedAt: -1 });
+    const records = docs
+      .map(enrichAttendanceRecord)
+      .filter((r) => r.date === targetDate);
 
     const presentCount = records.filter((r) => r.status === 'Present').length;
     const signedOutCount = records.filter((r) => r.status === 'Signed-Out').length;
@@ -482,13 +557,16 @@ app.get('/api/attendance/employee/:phoneNumber', async (req, res) => {
   try {
     const { phoneNumber } = req.params;
     const { month } = req.query;
-    const query = { phoneNumber };
+    const aliases = getPhoneAliases(phoneNumber);
+
+    const docs = await Attendance.find({ phoneNumber: { $in: aliases } }).sort({ updatedAt: -1 });
+    let records = docs.map(enrichAttendanceRecord);
+
     if (month && month !== 'all') {
-      query.date = { $regex: `^${month}` };
+      records = records.filter((r) => (r.date || '').startsWith(month));
     }
 
-    const docs = await Attendance.find(query).sort({ date: -1 });
-    const records = docs.map(enrichAttendanceRecord);
+    records.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     const daysWorked = records.filter((r) => r.status === 'Present' || r.status === 'Signed-Out').length;
     const lateDays = records.filter((r) => r.status === 'Late').length;
