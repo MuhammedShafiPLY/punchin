@@ -40,7 +40,9 @@ let migratedOnce = false;
 let connectPromise = null;
 
 async function ensureDatabase(customUri) {
-  const uriToUse = (customUri || process.env.MONGODB_URI || '').trim();
+  const uriToUse = (customUri || process.env.MONGODB_URI || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
   if (!uriToUse) {
     dbError = process.env.VERCEL
       ? 'MONGODB_URI is not set in Vercel Environment Variables.'
@@ -64,7 +66,7 @@ async function ensureDatabase(customUri) {
       }
 
       if (mongoose.connection.readyState !== 1) {
-        await mongoose.connect(uriToUse, { serverSelectionTimeoutMS: 8000 });
+        await mongoose.connect(uriToUse, { serverSelectionTimeoutMS: 6000 });
       }
 
       dbError = null;
@@ -99,9 +101,13 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
-// Ensure MongoDB connection on every /api request
+// Ensure MongoDB connection on every /api request without crashing health diagnostics
 app.use('/api', async (req, res, next) => {
-  await ensureDatabase();
+  try {
+    await ensureDatabase();
+  } catch (err) {
+    dbError = err.message;
+  }
   next();
 });
 

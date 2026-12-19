@@ -1,17 +1,20 @@
 {
-  "name": "attendo-whatsapp-server",
-  "version": "1.0.0",
-  "description": "Backend API connecting Attendo Attendance Dashboard & Kiosk to WhatsApp Attendance MongoDB Atlas",
+  "name": "zaynlo-attendance-server",
+  "version": "3.0.0",
+  "description": "Backend API for Zaynlo Attendance Management System",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js"
   },
   "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "mongoose": "^8.9.5",
-    "punch-in-application": "file:.."
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.2",
+    "nodemailer": "^10.6.4"
   }
 }

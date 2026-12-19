@@ -174,14 +174,21 @@ export default function LoginView() {
         </div>
 
         {/* Status Indicator */}
-        <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#1C1C1C] border border-[#292929] text-xs">
-          <span className="text-[#A1A1AA] flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#DBE11F]" />
-            Role-Based Access
-          </span>
-          <span className={health.connected ? 'text-[#22C55E] font-medium' : 'text-[#EF4444] font-medium'}>
-            {health.connected ? 'Atlas Connected' : 'DB Offline'}
-          </span>
+        <div className="rounded-lg bg-[#1C1C1C] border border-[#292929] px-3 py-2 space-y-1 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-[#A1A1AA] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#DBE11F]" />
+              Role-Based Access
+            </span>
+            <span className={health.connected ? 'text-[#22C55E] font-medium' : 'text-[#EF4444] font-medium'}>
+              {health.connected ? 'Atlas Connected' : 'DB Offline'}
+            </span>
+          </div>
+          {!health.connected && health.error && (
+            <p className="text-[11px] text-[#F59E0B] break-words leading-snug pt-0.5 border-t border-[#292929]">
+              {health.error}
+            </p>
+          )}
         </div>
 
         {error && (
