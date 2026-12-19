@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../utils/api';
+import { api, setSessionToken, setUnauthorizedHandler } from '../utils/api';
 import { getLocalTodayStr } from '../data/mockData';
 
 const AuthAttendanceContext = createContext(null);
@@ -97,11 +97,22 @@ export function AttendanceProvider({ children }) {
       setCurrentView(meRes.user.role === 'staff' ? 'staff-dashboard' : 'dashboard');
       await refreshNotifications(meRes.user);
     } catch {
+      setSessionToken('');
       setUser(null);
     } finally {
       setAuthLoading(false);
     }
   }, [refreshHealth, refreshNotifications]);
+
+  useEffect(() => {
+    setUnauthorizedHandler((msg) => {
+      setUser((prev) => {
+        if (prev) showToast(msg || 'Session expired. Please sign in again.', 'warning');
+        return null;
+      });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [showToast]);
 
   useEffect(() => {
     restoreSession();
@@ -111,6 +122,7 @@ export function AttendanceProvider({ children }) {
 
   const login = async (email, password) => {
     const res = await api.login(email, password);
+    if (res.token) setSessionToken(res.token);
     setUser(res.user);
     if (!res.user.mustChangePassword) {
       setCurrentView(res.user.role === 'staff' ? 'staff-dashboard' : 'dashboard');
@@ -124,6 +136,7 @@ export function AttendanceProvider({ children }) {
     try {
       await api.logout();
     } catch {}
+    setSessionToken('');
     setUser(null);
     setCurrentView('dashboard');
     setPendingNotifications({ leaves: 0, corrections: 0 });
@@ -132,6 +145,7 @@ export function AttendanceProvider({ children }) {
 
   const changePassword = async (currentPassword, newPassword) => {
     const res = await api.changePassword(currentPassword, newPassword);
+    if (res.token) setSessionToken(res.token);
     setUser(res.user);
     setCurrentView(res.user.role === 'staff' ? 'staff-dashboard' : 'dashboard');
     await refreshNotifications(res.user);

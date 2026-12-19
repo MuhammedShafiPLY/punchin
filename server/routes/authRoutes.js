@@ -128,7 +128,7 @@ router.post('/login', async (req, res) => {
     }
 
     const token = signSessionToken(user);
-    setAuthCookie(res, token);
+    setAuthCookie(res, token, req);
 
     await recordAuditLog({
       req,
@@ -141,6 +141,7 @@ router.post('/login', async (req, res) => {
 
     res.json({
       user: formatUserResponse(user, employee),
+      token,
     });
   } catch (err) {
     res.status(500).json({ error: 'Authentication error' });
@@ -148,7 +149,7 @@ router.post('/login', async (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  clearAuthCookie(res);
+  clearAuthCookie(res, req);
   res.json({ ok: true });
 });
 
@@ -190,7 +191,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
     await userDoc.save();
 
     const token = signSessionToken(userDoc);
-    setAuthCookie(res, token);
+    setAuthCookie(res, token, req);
 
     await recordAuditLog({
       req,
@@ -204,6 +205,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
     res.json({
       ok: true,
       user: formatUserResponse(userDoc),
+      token,
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to update password' });

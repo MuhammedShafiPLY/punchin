@@ -281,7 +281,14 @@ test('Express API Security, RBAC, Staff Isolation & Manual Override Preservation
         body: { email: `${TEST_TAG}_admin@zaynlo.local`, password: 'TempPass#2026!' },
       });
       assert.equal(login.status, 200);
+      assert.ok(login.data.token);
       const adminCookie = login.cookie;
+
+      // Verify Bearer fallback works identically on /api/audit-logs when cookies are unavailable
+      const auditViaBearer = await jsonReq(baseUrl, '/api/audit-logs', {
+        headers: { Authorization: `Bearer ${login.data.token}` },
+      });
+      assert.equal(auditViaBearer.status, 200);
 
       // Edit requires mandatory reason
       const missingReason = await jsonReq(baseUrl, `/api/attendance/${testAttId}`, {

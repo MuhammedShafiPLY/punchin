@@ -2,11 +2,20 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-// Ephemeral fallback only when JWT_SECRET is not set in local dev (never hardcoded secret)
+// Ephemeral random fallback only if neither JWT_SECRET nor MONGODB_URI is present
 const RUNTIME_DEV_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getJwtSecret() {
-  return process.env.JWT_SECRET || RUNTIME_DEV_SECRET;
+  if ((process.env.JWT_SECRET || '').trim()) {
+    return process.env.JWT_SECRET.trim();
+  }
+  if ((process.env.MONGODB_URI || '').trim()) {
+    return crypto
+      .createHmac('sha256', process.env.MONGODB_URI.trim())
+      .update('zaynlo-attendance-jwt-session-v1')
+      .digest('hex');
+  }
+  return RUNTIME_DEV_SECRET;
 }
 
 const COOKIE_NAME = 'zaynlo_token';
@@ -45,25 +54,35 @@ function signSessionToken(user) {
   );
 }
 
-function setAuthCookie(res, token) {
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-  res.cookie(COOKIE_NAME, token, {
+function getCookieOptions(req) {
+  const proto = String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  const isHttps = Boolean(req?.secure || proto === 'https');
+  const origin = req?.headers?.origin || '';
+  const host = req?.headers?.host || '';
+  let isCrossOrigin = false;
+  if (origin && host) {
+    try {
+      isCrossOrigin = new URL(origin).host !== host;
+    } catch (_) {}
+  }
+
+  return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
-    maxAge: SESSION_TTL_HOURS * 60 * 60 * 1000,
+    sameSite: isHttps && isCrossOrigin ? 'none' : 'lax',
+    secure: isHttps,
     path: '/',
+  };
+}
+
+function setAuthCookie(res, token, req = null) {
+  res.cookie(COOKIE_NAME, token, {
+    ...getCookieOptions(req || res.req),
+    maxAge: SESSION_TTL_HOURS * 60 * 60 * 1000,
   });
 }
 
-function clearAuthCookie(res) {
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-  res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: isProd,
-    path: '/',
-  });
+function clearAuthCookie(res, req = null) {
+  res.clearCookie(COOKIE_NAME, getCookieOptions(req || res.req));
 }
 
 function extractToken(req) {
