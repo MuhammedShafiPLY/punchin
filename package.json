@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "start": "node server/index.js",
     "setup:admin": "node server/scripts/setupAdmin.js",
+    "reset:admin": "node server/scripts/resetAdmin.js",
     "test": "node --test server/tests/*.test.js"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.16.0",
     "mongoose": "^9.13.2",
+    "nodemailer": "^10.6.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

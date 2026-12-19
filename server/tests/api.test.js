@@ -388,6 +388,109 @@ test('Express API Security, RBAC, Staff Isolation & Manual Override Preservation
       assert.equal(reviewed.data.attendance.note, 'Admin verified late arrival & adjusted punch-out');
       assert.equal(reviewed.data.attendance.totalMinutesWorked, 475);
     });
+
+    await t.test('Super Admin Forgot/Reset Recovery Key clears lockout and updates password securely', async () => {
+      const prevKey = process.env.ADMIN_RECOVERY_KEY;
+      process.env.ADMIN_RECOVERY_KEY = 'TestRecovery#Key2026!';
+      try {
+        // Lock the temporary test Super Admin
+        await User.updateOne(
+          { email: `${TEST_TAG}_admin@zaynlo.local` },
+          { $set: { failedLoginAttempts: 5, lockUntil: new Date(Date.now() + 900000) } }
+        );
+
+        // Wrong key rejected
+        const badKey = await jsonReq(baseUrl, '/api/auth/admin-recovery', {
+          method: 'POST',
+          body: {
+            email: `${TEST_TAG}_admin@zaynlo.local`,
+            recoveryKey: 'wrong-key',
+            newPassword: 'Recovered#2026!',
+          },
+        });
+        assert.equal(badKey.status, 403);
+
+        // Non-super-admin email rejected even with valid key
+        const mgrAttempt = await jsonReq(baseUrl, '/api/auth/admin-recovery', {
+          method: 'POST',
+          body: {
+            email: `${TEST_TAG}_mgr@zaynlo.local`,
+            recoveryKey: 'TestRecovery#Key2026!',
+            newPassword: 'Recovered#2026!',
+          },
+        });
+        assert.equal(mgrAttempt.status, 403);
+
+        // Valid Super Admin recovery resets password & clears lockUntil
+        const okReset = await jsonReq(baseUrl, '/api/auth/admin-recovery', {
+          method: 'POST',
+          body: {
+            email: `${TEST_TAG}_admin@zaynlo.local`,
+            recoveryKey: 'TestRecovery#Key2026!',
+            newPassword: 'Recovered#2026!',
+          },
+        });
+        assert.equal(okReset.status, 200);
+
+        const relogin = await jsonReq(baseUrl, '/api/auth/login', {
+          method: 'POST',
+          body: {
+            email: `${TEST_TAG}_admin@zaynlo.local`,
+            password: 'Recovered#2026!',
+          },
+        });
+        assert.equal(relogin.status, 200);
+        assert.equal(relogin.data.user.role, 'super_admin');
+      } finally {
+        if (prevKey === undefined) delete process.env.ADMIN_RECOVERY_KEY;
+        else process.env.ADMIN_RECOVERY_KEY = prevKey;
+      }
+    });
+
+    await t.test('Email OTP is strictly blocked for Manager, Staff, and unauthorized emails', async () => {
+      const prevResend = process.env.RESEND_API_KEY;
+      const prevAuthEmail = process.env.AUTHORIZED_OTP_EMAIL;
+      process.env.RESEND_API_KEY = 're_test_dummy_key';
+      process.env.AUTHORIZED_OTP_EMAIL = `${TEST_TAG}_admin@zaynlo.local`;
+      try {
+        // Manager account rejected (403)
+        const mgrOtp = await jsonReq(baseUrl, '/api/auth/forgot-password', {
+          method: 'POST',
+          body: { email: `${TEST_TAG}_mgr@zaynlo.local` },
+        });
+        assert.equal(mgrOtp.status, 403);
+
+        // Staff account rejected (403)
+        const staffOtp = await jsonReq(baseUrl, '/api/auth/forgot-password', {
+          method: 'POST',
+          body: { email: `${TEST_TAG}_staff1@zaynlo.local` },
+        });
+        assert.equal(staffOtp.status, 403);
+
+        // Arbitrary email rejected (403)
+        const unknownOtp = await jsonReq(baseUrl, '/api/auth/forgot-password', {
+          method: 'POST',
+          body: { email: 'intruder@example.com' },
+        });
+        assert.equal(unknownOtp.status, 403);
+
+        // Manager cannot call /reset-password either
+        const mgrReset = await jsonReq(baseUrl, '/api/auth/reset-password', {
+          method: 'POST',
+          body: {
+            email: `${TEST_TAG}_mgr@zaynlo.local`,
+            otp: '123456',
+            newPassword: 'HackPassword#123',
+          },
+        });
+        assert.equal(mgrReset.status, 403);
+      } finally {
+        if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+        else process.env.RESEND_API_KEY = prevResend;
+        if (prevAuthEmail === undefined) delete process.env.AUTHORIZED_OTP_EMAIL;
+        else process.env.AUTHORIZED_OTP_EMAIL = prevAuthEmail;
+      }
+    });
   } finally {
     // Clean up ONLY synthetic test data (never touch production records!)
     await User.deleteMany({ email: { $in: createdEmails } });

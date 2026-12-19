@@ -13,6 +13,11 @@ function sanitizeAuditPayload(obj, depth = 0, seen = new WeakSet()) {
   const forbidden = new Set([
     'password',
     'passwordHash',
+    'newPassword',
+    'currentPassword',
+    'recoveryKey',
+    'otp',
+    'resetOtpHash',
     'token',
     'jwt',
     'secret',

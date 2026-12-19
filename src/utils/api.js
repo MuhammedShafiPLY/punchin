@@ -48,6 +48,22 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
+  getRecoveryOptions: () => request('/api/auth/recovery-options'),
+  adminRecoveryReset: (payload) =>
+    request('/api/auth/admin-recovery', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  forgotPassword: (email) =>
+    request('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  resetPasswordWithOtp: (payload) =>
+    request('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // Managers (Super Admin only)
   getManagers: (params) => request(`/api/managers${qs(params)}`),
